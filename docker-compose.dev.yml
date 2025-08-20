@@ -1,0 +1,55 @@
+# Docker Compose for local development
+# Simplified containers with Node.js serving instead of nginx
+version: "3.8"
+
+services: # Backend API Service - Simple uvicorn deployment
+  rag-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: rag-chatbot-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      # Override specific values for Docker
+      - ENVIRONMENT=development
+      - PORT=8000
+      - HOST=0.0.0.0
+      # Ensure no resource access credentials - force DefaultAzureCredential to use Azure CLI
+      - USE_MANAGED_IDENTITY=False
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped # Frontend React Service - Simple Node.js serve
+  rag-frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - REACT_APP_API_BASE_URL=${REACT_APP_API_BASE_URL}
+        - REACT_APP_AZURE_CLIENT_ID=${REACT_APP_AZURE_CLIENT_ID}
+        - REACT_APP_AZURE_TENANT_ID=${REACT_APP_AZURE_TENANT_ID}
+        - REACT_APP_AZURE_AUTHORITY=${REACT_APP_AZURE_AUTHORITY}
+        - REACT_APP_AZURE_REDIRECT_URI=${REACT_APP_AZURE_REDIRECT_URI}
+        - REACT_APP_AZURE_POST_LOGOUT_REDIRECT_URI=${REACT_APP_AZURE_POST_LOGOUT_REDIRECT_URI}
+        - REACT_APP_AZURE_SCOPES=${REACT_APP_AZURE_SCOPES}
+        - REACT_APP_DEBUG=${REACT_APP_DEBUG}
+    container_name: rag-chatbot-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+    depends_on:
+      - rag-backend
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
